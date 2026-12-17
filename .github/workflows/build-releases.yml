@@ -1,0 +1,51 @@
+name: Build Windows & macOS Executables
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Instalar dependencias y compilar CapturaVoz.exe todo-en-uno
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install --upgrade pip
+          .\.venv\Scripts\python.exe -m pip install -r requirements.txt pyinstaller
+          powershell -ExecutionPolicy Bypass -File build_windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CapturaVoz-Windows-x64
+          path: dist/CapturaVoz.exe
+
+  build-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch_label: arm64
+          - os: macos-15-intel
+            arch_label: x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compilar CapturaVoz.app todo-en-uno (${{ matrix.arch_label }})
+        run: |
+          chmod +x build_macos.sh
+          ./build_macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CapturaVoz-macOS-${{ matrix.arch_label }}
+          path: dist/CapturaVoz-macOS-*.zip
