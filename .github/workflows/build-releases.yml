@@ -1,10 +1,13 @@
-name: Build Windows & macOS Executables
+name: Build & Release Windows + macOS
 
 on:
   workflow_dispatch:
   push:
     tags:
       - "v*"
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -21,10 +24,19 @@ jobs:
           .\.venv\Scripts\python.exe -m pip install --upgrade pip
           .\.venv\Scripts\python.exe -m pip install -r requirements.txt pyinstaller
           powershell -ExecutionPolicy Bypass -File build_windows.ps1
+          Copy-Item dist\CapturaVoz.exe dist\CapturaVoz-Windows-x64.exe -Force
+      - name: Verificar ejecutable autocontenido de Windows
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:TEMP "verify_win"
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          Copy-Item dist\CapturaVoz-Windows-x64.exe "$tmp\CapturaVoz.exe" -Force
+          $p = Start-Process -FilePath "$tmp\CapturaVoz.exe" -ArgumentList "--verificar-modelo" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Verificación del modelo falló ($($p.ExitCode))" }
       - uses: actions/upload-artifact@v4
         with:
           name: CapturaVoz-Windows-x64
-          path: dist/CapturaVoz.exe
+          path: dist/CapturaVoz-Windows-x64.exe
 
   build-macos:
     strategy:
@@ -45,7 +57,48 @@ jobs:
         run: |
           chmod +x build_macos.sh
           ./build_macos.sh
+      - name: Verificar CapturaVoz.app autocontenido (${{ matrix.arch_label }})
+        run: |
+          ./dist/CapturaVoz.app/Contents/MacOS/CapturaVoz --version
+          ./dist/CapturaVoz.app/Contents/MacOS/CapturaVoz --verificar-modelo
       - uses: actions/upload-artifact@v4
         with:
           name: CapturaVoz-macOS-${{ matrix.arch_label }}
           path: dist/CapturaVoz-macOS-*.zip
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Listar artefactos para el Release
+        run: ls -lh release-assets/
+      - name: Publicar GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          cat <<'EOF' > release_notes.md
+          ## CapturaVoz — Capturas de pantalla instantáneas por voz (Windows y macOS)
+
+          Aplicación ultraligera que vive siempre en segundo plano (100 % local y sin internet). Sin palabra de activación: solo di **«captura»** y toma la captura de pantalla en menos de 1 segundo (~0.28 s en Windows / ~0.43 s en macOS) con un sutil borde luminoso no invasivo de 220 ms y clic de obturador opcional.
+
+          ### Archivos todo-en-uno incluidos (con modelo de voz incrustado)
+
+          * **Windows 10/11 (64-bit)**: `CapturaVoz-Windows-x64.exe` — ejecutable único autocontenido, solo doble clic.
+          * **macOS Apple Silicon (M1 / M2 / M3 / M4)**: `CapturaVoz-macOS-arm64.zip` — descomprime y abre `CapturaVoz.app` (vive en la barra de menú, sin icono en el Dock).
+          * **macOS Intel**: `CapturaVoz-macOS-x86_64.zip` — descomprime y abre `CapturaVoz.app`.
+
+          ### Notas de primera ejecución
+
+          * **Windows**: si aparece SmartScreen por ser un ejecutable sin firma comercial, elige **Más información → Ejecutar de todas formas**.
+          * **macOS**: si Gatekeeper bloquea la app al abrirla por primera vez, haz clic derecho → **Abrir** (o ejecuta `xattr -cr CapturaVoz.app`) y concede permisos de **Micrófono** y **Grabación de pantalla** en *Ajustes del Sistema → Privacidad y seguridad*.
+          * **Dónde se guardan las capturas**: `Pictures/Capturas` (y opcionalmente copiadas al portapapeles listas para pegar con `Ctrl+V` / `Cmd+V`).
+          EOF
+          gh release create "$TAG" release-assets/* \
+            --title "CapturaVoz $TAG (Windows y macOS)" \
+            --notes-file release_notes.md

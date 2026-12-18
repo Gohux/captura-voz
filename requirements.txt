@@ -1,4 +1,4 @@
-vosk>=0.3.45
+vosk>=0.3.44
 sounddevice>=0.5.0
 numpy>=1.26.0
 mss>=9.0.1

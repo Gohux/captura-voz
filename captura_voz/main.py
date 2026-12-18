@@ -242,6 +242,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Mostrar los micrófonos disponibles y salir.",
     )
     parser.add_argument(
+        "--verificar-modelo",
+        action="store_true",
+        help="Verificar que el modelo de voz incrustado y el detector cargan correctamente.",
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         help="Mostrar registros detallados en consola.",
@@ -265,6 +270,19 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         for dev in mics:
             print(f"[{dev.indice}] {dev.etiqueta} ({dev.host_api})")
+        return 0
+
+    if args.verificar_modelo:
+        from vosk import Model, SetLogLevel
+
+        from .config import model_path
+        from .detector import KeywordSpotter
+
+        SetLogLevel(-1)
+        ruta = model_path()
+        modelo = Model(str(ruta))
+        spotter = KeywordSpotter(modelo)
+        print(f"MODEL_OK | grammar={spotter.grammar_size} | path={ruta}")
         return 0
 
     if args.probar_captura:
