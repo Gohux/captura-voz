@@ -100,5 +100,6 @@ jobs:
           * **Dónde se guardan las capturas**: `Pictures/Capturas` (y opcionalmente copiadas al portapapeles listas para pegar con `Ctrl+V` / `Cmd+V`).
           EOF
           gh release create "$TAG" release-assets/* \
+            --repo "${{ github.repository }}" \
             --title "CapturaVoz $TAG (Windows y macOS)" \
             --notes-file release_notes.md
